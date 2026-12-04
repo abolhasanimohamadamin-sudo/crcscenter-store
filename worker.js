@@ -17,11 +17,7 @@ export default {
       "Access-Control-Allow-Origin": "*"
     };
 
-    if (url.pathname === "/" && request.method === "GET") {
-      return Response.json({
-        message: "CRCSCENTER STORE API is running"
-      }, { headers });
-    }
+    
 
     if (url.pathname === "/products" && request.method === "GET") {
       const { results } = await env.DB
@@ -38,7 +34,67 @@ export default {
           { status: 503, headers }
         );
       }
-
+if (url.pathname === "/admin" && request.method === "GET") {
+  return new Response(`<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRCSCENTER | ثبت محصول</title>
+<style>
+body{font-family:Arial;max-width:500px;margin:30px auto;padding:20px;background:#f7f5ed}
+input{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:1px solid #ccc;border-radius:8px}
+button{width:100%;padding:14px;background:#315b43;color:white;border:0;border-radius:8px;font-size:17px}
+</style>
+</head>
+<body>
+<h2>ثبت محصول جدید CRCSCENTER</h2>
+<form id="form">
+<input id="token" type="password" placeholder="رمز مدیریت" required>
+<input id="name" placeholder="نام محصول" required>
+<input id="model" placeholder="مدل">
+<input id="color" placeholder="رنگ">
+<input id="size" placeholder="سایز">
+<input id="price" type="number" placeholder="قیمت به تومان" required>
+<input id="stock" type="number" placeholder="تعداد موجودی">
+<input id="image" placeholder="لینک عکس محصول">
+<button type="submit">ثبت محصول</button>
+</form>
+<p id="message"></p>
+<script>
+document.getElementById("form").onsubmit=async function(e){
+e.preventDefault();
+const data={
+name:document.getElementById("name").value,
+model:document.getElementById("model").value,
+color:document.getElementById("color").value,
+size:document.getElementById("size").value,
+price:Number(document.getElementById("price").value),
+stock:Number(document.getElementById("stock").value||0),
+image_url:document.getElementById("image").value
+};
+try{
+const r=await fetch("/products",{
+method:"POST",
+headers:{
+"Content-Type":"application/json",
+"Authorization":"Bearer "+document.getElementById("token").value
+},
+body:JSON.stringify(data)
+});
+const result=await r.json();
+document.getElementById("message").textContent=r.ok?"محصول با موفقیت ثبت شد":("خطا: "+(result.error||r.status));
+if(r.ok)document.getElementById("form").reset();
+}catch(error){
+document.getElementById("message").textContent="خطا در ارتباط با سرور";
+}
+};
+</script>
+</body>
+</html>`, {
+headers: { "Content-Type": "text/html; charset=utf-8" }
+});
+}
       if (request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`) {
         return Response.json(
           { error: "Unauthorized" },
