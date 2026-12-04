@@ -82,7 +82,11 @@ export default {
         );
       }
     }
-
+if (url.pathname === "/admin" && request.method === "GET") {
+  return new Response("<h1>CRCSCENTER</h1><p>صفحه مدیریت فعال است.</p>", {
+    headers: { "Content-Type": "text/html; charset=utf-8" }
+  });
+}
     return Response.json(
       { error: "Not Found" },
       { status: 404, headers }
