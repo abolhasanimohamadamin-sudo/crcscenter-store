@@ -2,6 +2,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    const headers = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*"
+    };
+
     if (request.method === "OPTIONS") {
       return new Response(null, {
         headers: {
@@ -12,30 +17,9 @@ export default {
       });
     }
 
-    const headers = {
-      "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*"
-    };
-
-    
-
-    if (url.pathname === "/products" && request.method === "GET") {
-      const { results } = await env.DB
-        .prepare("SELECT * FROM products ORDER BY id DESC")
-        .all();
-
-      return Response.json(results, { headers });
-    }
-
-    if (url.pathname === "/products" && request.method === "POST") {
-      if (!env.ADMIN_TOKEN) {
-        return Response.json(
-          { error: "Admin token is not configured" },
-          { status: 503, headers }
-        );
-      }
-if (url.pathname === "/admin" && request.method === "GET") {
-  return new Response(`<!DOCTYPE html>
+    // صفحه ثبت محصول
+    if (url.pathname === "/admin" && request.method === "GET") {
+      return new Response(`<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -62,39 +46,65 @@ button{width:100%;padding:14px;background:#315b43;color:white;border:0;border-ra
 </form>
 <p id="message"></p>
 <script>
-document.getElementById("form").onsubmit=async function(e){
-e.preventDefault();
-const data={
-name:document.getElementById("name").value,
-model:document.getElementById("model").value,
-color:document.getElementById("color").value,
-size:document.getElementById("size").value,
-price:Number(document.getElementById("price").value),
-stock:Number(document.getElementById("stock").value||0),
-image_url:document.getElementById("image").value
-};
-try{
-const r=await fetch("/products",{
-method:"POST",
-headers:{
-"Content-Type":"application/json",
-"Authorization":"Bearer "+document.getElementById("token").value
-},
-body:JSON.stringify(data)
-});
-const result=await r.json();
-document.getElementById("message").textContent=r.ok?"محصول با موفقیت ثبت شد":("خطا: "+(result.error||r.status));
-if(r.ok)document.getElementById("form").reset();
-}catch(error){
-document.getElementById("message").textContent="خطا در ارتباط با سرور";
-}
+document.getElementById("form").onsubmit = async function(e) {
+  e.preventDefault();
+  const data = {
+    name: document.getElementById("name").value,
+    model: document.getElementById("model").value,
+    color: document.getElementById("color").value,
+    size: document.getElementById("size").value,
+    price: Number(document.getElementById("price").value),
+    stock: Number(document.getElementById("stock").value || 0),
+    image_url: document.getElementById("image").value
+  };
+  try {
+    const r = await fetch("/products", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + document.getElementById("token").value
+      },
+      body: JSON.stringify(data)
+    });
+    const result = await r.json();
+    document.getElementById("message").textContent =
+      r.ok ? "محصول با موفقیت ثبت شد" : "خطا: " + (result.error || r.status);
+    if (r.ok) document.getElementById("form").reset();
+  } catch (error) {
+    document.getElementById("message").textContent = "خطا در ارتباط با سرور";
+  }
 };
 </script>
 </body>
 </html>`, {
-headers: { "Content-Type": "text/html; charset=utf-8" }
-});
-}
+        headers: { "Content-Type": "text/html; charset=utf-8" }
+      });
+    }
+
+    // نمایش محصولات
+    if (url.pathname === "/" && request.method === "GET") {
+      return Response.json({
+        message: "CRCSCENTER STORE API is running"
+      }, { headers });
+    }
+
+    if (url.pathname === "/products" && request.method === "GET") {
+      const { results } = await env.DB
+        .prepare("SELECT * FROM products ORDER BY id DESC")
+        .all();
+
+      return Response.json(results, { headers });
+    }
+
+    // ثبت محصول
+    if (url.pathname === "/products" && request.method === "POST") {
+      if (!env.ADMIN_TOKEN) {
+        return Response.json(
+          { error: "Admin token is not configured" },
+          { status: 503, headers }
+        );
+      }
+
       if (request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`) {
         return Response.json(
           { error: "Unauthorized" },
@@ -105,9 +115,9 @@ headers: { "Content-Type": "text/html; charset=utf-8" }
       try {
         const product = await request.json();
 
-        if (!product.name || !product.price) {
+        if (!product.name || !product.price || !Number.isFinite(Number(product.price))) {
           return Response.json(
-            { error: "Name and price are required" },
+            { error: "Name and valid price are required" },
             { status: 400, headers }
           );
         }
@@ -138,11 +148,7 @@ headers: { "Content-Type": "text/html; charset=utf-8" }
         );
       }
     }
-if (url.pathname === "/admin" && request.method === "GET") {
-  return new Response("<h1>CRCSCENTER</h1><p>صفحه مدیریت فعال است.</p>", {
-    headers: { "Content-Type": "text/html; charset=utf-8" }
-  });
-}
+
     return Response.json(
       { error: "Not Found" },
       { status: 404, headers }
