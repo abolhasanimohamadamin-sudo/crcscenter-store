@@ -1,0 +1,8 @@
+name = "crcscenter-store"
+main = "worker.js"
+compatibility_date = "2026-12-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "crcscenter-db"
+database_id = "94de6ca3-63b7-46bd-9a7d-c27958bdf8fd"
