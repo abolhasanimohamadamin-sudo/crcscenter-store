@@ -2,79 +2,145 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const method = request.method;
 
-    const corsHeaders = {
+    const headers = {
+      "Content-Type": "application/json; charset=utf-8",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization"
     };
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders });
+    const json = (data, status = 200) =>
+      new Response(JSON.stringify(data), { status, headers });
+
+    if (method === "OPTIONS") {
+      return new Response(null, { status: 204, headers });
     }
 
-    if (url.pathname === "/admin" && request.method === "GET") {
+    if (path === "/") {
+      return json({
+        message: "CRCSCENTER STORE API is running"
+      });
+    }
+
+    if (path === "/products" && method === "GET") {
+      try {
+        const result = await env.DB
+          .prepare("SELECT * FROM products ORDER BY id DESC")
+          .all();
+
+        return json(result.results || []);
+      } catch (error) {
+        return json({
+          error: "Database error",
+          details: error.message
+        }, 500);
+      }
+    }
+
+    if (path === "/products" && method === "POST") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ")
+          ? auth.slice(7)
+          : "";
+
+        if (!env.ADMIN_TOKEN || token !== env.ADMIN_TOKEN) {
+          return json({ error: "Unauthorized" }, 401);
+        }
+
+        const data = await request.json();
+
+        const name = String(data.name || "").trim();
+        const model = String(data.model || "").trim();
+        const color = String(data.color || "").trim();
+        const size = String(data.size || "").trim();
+        const price = Number(data.price);
+        const stock = Number(data.stock);
+        const image_url = String(data.image_url || "").trim();
+
+        if (!name || !Number.isFinite(price) ||
+            price <= 0 || !Number.isInteger(stock) || stock < 0) {
+          return json({ error: "Invalid product information" }, 400);
+        }
+
+        const result = await env.DB.prepare(`
+          INSERT INTO products
+          (name, model, color, size, price, stock, image_url)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          name, model, color, size, price, stock, image_url || null
+        ).run();
+
+        return json({
+          success: true,
+          message: "محصول با موفقیت ثبت شد",
+          id: result.meta.last_row_id
+        });
+      } catch (error) {
+        return json({
+          error: "Could not save product",
+          details: error.message
+        }, 500);
+      }
+    }
+
+    if (path === "/admin" && method === "GET") {
       const html = `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRCSCENTER | ثبت محصول</title>
+<title>مدیریت محصولات CRCSCENTER</title>
 <style>
-body {
-  font-family: Arial, sans-serif;
-  max-width: 500px;
-  margin: 30px auto;
-  padding: 20px;
-  background: #f7f5ed;
-}
-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 13px;
-  margin: 7px 0;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-}
-button {
-  width: 100%;
-  padding: 14px;
-  background: #315b43;
-  color: white;
-  border: 0;
-  border-radius: 8px;
-  font-size: 17px;
-}
+body{font-family:Tahoma,Arial;background:#f4f3ec;padding:18px;color:#243b2b}
+main{max-width:480px;margin:20px auto;background:white;padding:22px;border-radius:14px}
+h2{text-align:center}
+input{width:100%;box-sizing:border-box;padding:13px;margin:7px 0 14px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+button{width:100%;padding:14px;background:#315b3c;color:white;border:0;border-radius:8px;font-size:17px}
+#message{margin-top:15px;text-align:center}
 </style>
 </head>
 <body>
-<h2>ثبت محصول جدید CRCSCENTER</h2>
-<form id="form">
-<input id="token" type="password" placeholder="رمز مدیریت" required>
-<input id="name" placeholder="نام محصول" required>
-<input id="model" placeholder="مدل">
-<input id="color" placeholder="رنگ">
-<input id="size" placeholder="سایز">
-<input id="price" type="number" placeholder="قیمت به تومان" required>
-<input id="stock" type="number" placeholder="تعداد موجودی">
-<input id="image" placeholder="لینک عکس محصول">
+<main>
+<h2>پنل مدیریت CRCSCENTER</h2>
+<form id="productForm">
+<label>رمز مدیریت</label>
+<input id="token" type="password" required>
+<label>نام محصول</label>
+<input id="name" required>
+<label>مدل</label>
+<input id="model">
+<label>رنگ</label>
+<input id="color">
+<label>سایز</label>
+<input id="size">
+<label>قیمت به تومان</label>
+<input id="price" type="number" min="1" required>
+<label>تعداد موجودی</label>
+<input id="stock" type="number" min="0" required>
+<label>لینک عکس محصول (اختیاری)</label>
+<input id="image_url" type="url">
 <button type="submit">ثبت محصول</button>
 </form>
-<p id="message"></p>
+<div id="message"></div>
+</main>
 <script>
-document.getElementById("form").onsubmit = async function(e) {
+document.getElementById("productForm").addEventListener("submit", async function(e){
   e.preventDefault();
-
+  const message = document.getElementById("message");
+  message.textContent = "در حال ثبت محصول...";
   const data = {
     name: document.getElementById("name").value,
     model: document.getElementById("model").value,
     color: document.getElementById("color").value,
     size: document.getElementById("size").value,
     price: Number(document.getElementById("price").value),
-    stock: Number(document.getElementById("stock").value || 0),
-    image_url: document.getElementById("image").value
+    stock: Number(document.getElementById("stock").value),
+    image_url: document.getElementById("image_url").value
   };
-
   try {
     const response = await fetch("/products", {
       method: "POST",
@@ -84,114 +150,28 @@ document.getElementById("form").onsubmit = async function(e) {
       },
       body: JSON.stringify(data)
     });
-
     const result = await response.json();
-
-    document.getElementById("message").textContent =
-      response.ok
-        ? "محصول با موفقیت ثبت شد"
-        : "خطا: " + (result.error || response.status);
-
+    message.textContent = response.ok
+      ? "محصول با موفقیت ثبت شد. شناسه: " + result.id
+      : "خطا: " + (result.error || "ثبت محصول انجام نشد");
     if (response.ok) {
-      document.getElementById("form").reset();
+      document.getElementById("productForm").reset();
     }
   } catch (error) {
-    document.getElementById("message").textContent = "خطا در ارتباط با سرور";
+    message.textContent = "ارتباط با سرور برقرار نشد.";
   }
-};
+});
 </script>
 </body>
 </html>`;
 
       return new Response(html, {
         headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          ...corsHeaders
+          "Content-Type": "text/html; charset=utf-8"
         }
       });
     }
 
-    const jsonHeaders = {
-      "Content-Type": "application/json; charset=utf-8",
-      ...corsHeaders
-    };
-
-    if (url.pathname === "/" && request.method === "GET") {
-      return Response.json(
-        { message: "CRCSCENTER STORE API is running" },
-        { headers: jsonHeaders }
-      );
-    }
-
-    if (url.pathname === "/products" && request.method === "GET") {
-      const { results } = await env.DB
-        .prepare("SELECT * FROM products ORDER BY id DESC")
-        .all();
-
-      return Response.json(results, { headers: jsonHeaders });
-    }
-
-    if (url.pathname === "/products" && request.method === "POST") {
-      if (!env.ADMIN_TOKEN) {
-        return Response.json(
-          { error: "Admin token is not configured" },
-          { status: 503, headers: jsonHeaders }
-        );
-      }
-
-      if (
-        request.headers.get("Authorization") !==
-        `Bearer ${env.ADMIN_TOKEN}`
-      ) {
-        return Response.json(
-          { error: "Unauthorized" },
-          { status: 401, headers: jsonHeaders }
-        );
-      }
-
-      try {
-        const product = await request.json();
-
-        if (
-          !product.name ||
-          !Number.isFinite(Number(product.price)) ||
-          Number(product.price) <= 0
-        ) {
-          return Response.json(
-            { error: "Name and valid price are required" },
-            { status: 400, headers: jsonHeaders }
-          );
-        }
-
-        const result = await env.DB.prepare(
-          `INSERT INTO products
-          (name, model, color, size, price, stock, image_url)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`
-        ).bind(
-          product.name,
-          product.model || null,
-          product.color || null,
-          product.size || null,
-          Number(product.price),
-          Number(product.stock || 0),
-          product.image_url || null
-        ).run();
-
-        return Response.json(
-          { success: true, product_id: result.meta.last_row_id },
-          { headers: jsonHeaders }
-        );
-      } catch (error) {
-        return Response.json(
-          { error: "Invalid product data" },
-          { status: 400, headers: jsonHeaders }
-        );
-      }
-    }
-
-    return Response.json(
-      { error: "Not Found" },
-      { status: 404, headers: jsonHeaders }
-    );
+    return json({ error: "Not Found" }, 404);
   }
 };
