@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -175,3 +174,4 @@ document.getElementById("productForm").addEventListener("submit", async function
     return json({ error: "Not Found" }, 404);
   }
 };
+
