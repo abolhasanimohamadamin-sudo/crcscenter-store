@@ -171,6 +171,109 @@ document.getElementById("productForm").addEventListener("submit", async function
       });
     }
 
+    // Telegram setup page
+    if (path === "/telegram/setup" && method === "GET") {
+      return new Response(`<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اتصال ربات تلگرام</title>
+<body style="font-family:Tahoma;max-width:420px;margin:40px auto;padding:20px">
+<h3>اتصال ربات CRCSCENTER</h3>
+<form method="POST">
+<label>رمز مدیریت</label>
+<input name="admin_token" type="password" required style="width:100%;padding:12px;box-sizing:border-box;margin:10px 0">
+<button style="padding:12px;width:100%">فعال‌سازی ربات</button>
+</form>
+</body></html>`, {
+        headers: { "Content-Type": "text/html; charset=utf-8" }
+      });
+    }
+
+    if (path === "/telegram/setup" && method === "POST") {
+      try {
+        const form = await request.formData();
+        if (form.get("admin_token") !== env.ADMIN_TOKEN) {
+          return new Response("رمز مدیریت اشتباه است", { status: 401 });
+        }
+
+        if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
+          return new Response("تنظیمات ربات ناقص است", { status: 500 });
+        }
+
+        const webhookUrl = new URL("/telegram/webhook", url.origin).toString();
+
+        const result = await fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: webhookUrl,
+              secret_token: env.TELEGRAM_WEBHOOK_SECRET
+            })
+          }
+        );
+
+        const data = await result.json();
+        return new Response(
+          data.ok ? "ربات تلگرام با موفقیت متصل شد." : "خطا در اتصال: " + JSON.stringify(data),
+          { headers: { "Content-Type": "text/plain; charset=utf-8" } }
+        );
+      } catch (error) {
+        return new Response("خطا: " + error.message, { status: 500 });
+      }
+    }
+
+    if (path === "/telegram/webhook" && method === "POST") {
+      try {
+        const secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token");
+        if (!env.TELEGRAM_WEBHOOK_SECRET ||
+            secret !== env.TELEGRAM_WEBHOOK_SECRET) {
+          return json({ error: "Unauthorized" }, 401);
+        }
+
+        const update = await request.json();
+        const message = update.message;
+        if (!message || !message.chat) return json({ ok: true });
+
+        const chatId = message.chat.id;
+        const text = String(message.text || "").trim();
+        let reply = "سلام! به فروشگاه CRCSCENTER خوش آمدید.\nبرای مشاهده محصولات، دستور /products را ارسال کنید.";
+
+        if (text === "/products") {
+          const result = await env.DB
+            .prepare("SELECT name, model, color, size, price, stock FROM products ORDER BY id DESC")
+            .all();
+
+          const products = result.results || [];
+          reply = products.length
+            ? "محصولات موجود CRCSCENTER:\n\n" + products.map((p, i) =>
+                `${i + 1}. ${p.name}\nمدل: ${p.model || "-"}\nرنگ: ${p.color || "-"}\nسایز: ${p.size || "-"}\nقیمت: ${Number(p.price).toLocaleString("en-US")} تومان\nموجودی: ${p.stock}`
+              ).join("\n\n")
+            : "در حال حاضر محصولی ثبت نشده است.";
+        } else if (text !== "/start") {
+          reply = "برای دیدن محصولات، دستور /products را ارسال کنید.";
+        }
+
+        await fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: reply
+            })
+          }
+        );
+
+        return json({ ok: true });
+      } catch (error) {
+        return json({ error: error.message }, 500);
+      }
+    }
+
     return json({ error: "Not Found" }, 404);
   }
 };
