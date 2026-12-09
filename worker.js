@@ -198,7 +198,13 @@ document.getElementById("productForm").addEventListener("submit", async function
         }
 
         if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
-          return new Response("تنظیمات ربات ناقص است", { status: 500 });
+        return new Response(
+  "وضعیت بررسی: BOT_TOKEN=" +
+  (env.TELEGRAM_BOT_TOKEN ? "OK" : "MISSING") +
+  " | WEBHOOK_SECRET=" +
+  (env.TELEGRAM_WEBHOOK_SECRET ? "OK" : "MISSING"),
+  { status: 500 }
+);
         }
 
         const webhookUrl = new URL("/telegram/webhook", url.origin).toString();
